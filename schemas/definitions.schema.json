@@ -1,10 +1,12 @@
 {
+    "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://keo-connectivity.de/clseedi/definitions.schema.json",
     "type": "object",
     "definitions": {
         "protocolversion": {
             "type": "string",
-            "description": "The version of the CLS.EEDI specification the creator of this message implements"
+            "description": "The version of the CLS.EEDI specification the creator of this message implements",
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
         },
         "scalednumber": {
             "description": "Representation of an arbitrary number where value = number * 10^scale.",
@@ -50,7 +52,7 @@
                 "duration": {
                     "description": "Duration for which the limit is valid [s] (uint32)",
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": 1,
                     "maximum": 4294967295
                 }
             },
@@ -263,9 +265,7 @@
             "properties": {
                 "toutSpecialization": {
                     "description": "Specialization of table: Consumption/Production and Price of Energy/Transmission Fee",
-                    "items": {
-                        "$ref": "file:definitions.schema.json#/definitions/tariffSpecializationEnum"
-                    }
+                    "$ref": "file:definitions.schema.json#/definitions/tariffSpecializationEnum"
                 },
                 "tiers": {
                     "type": "array",
@@ -275,6 +275,15 @@
                 },
                 "slots": {
                     "type": "array",
+                    "allOf": [
+                        {
+                            "items": [
+                                {
+                                    "required": ["duration"]
+                                }
+                            ]
+                        }
+                    ],
                     "items": {
                         "$ref": "file:definitions.schema.json#/definitions/incentiveTableSlot"
                     },
@@ -411,6 +420,15 @@
                                 },
                                 "slots": {
                                     "type": "array",
+                                    "allOf": [
+                                        {
+                                            "items": [
+                                                {
+                                                    "required": ["duration"]
+                                                }
+                                            ]
+                                        }
+                                    ],
                                     "items": {
                                         "type": "object",
                                         "properties": {
@@ -495,11 +513,20 @@
             "properties": {
                 "startTime": {
                     "$ref": "file:definitions.schema.json#/definitions/timestamp",
-                    "description": "Start time of the first slot: Time since the UNIX epoch (01-01-1970) in seconds (int64)"
+                    "description": "Start time of the first slot (optional; if omitted, the curve starts now). Time since the UNIX epoch (01-01-1970) in seconds (int64)"
                 },
                 "slots": {
                     "type": "array",
                     "minItems": 1,
+                    "allOf": [
+                        {
+                            "items": [
+                                {
+                                    "required": ["duration"]
+                                }
+                            ]
+                        }
+                    ],
                     "items": {
                         "type": "object",
                         "properties": {
@@ -522,14 +549,27 @@
                                 "maximum": 4294967295
                             }
                         },
-                        "required": [
-                            "pMax"
+                        "anyOf": [
+                            {
+                                "required": [
+                                    "pMin"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "pMax"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "duration"
+                                ]
+                            }
                         ]
                     }
                 }
             },
             "required": [
-                "startTime",
                 "slots"
             ]
         },
@@ -539,6 +579,15 @@
                 "slots": {
                     "type": "array",
                     "minItems": 1,
+                    "allOf": [
+                        {
+                            "items": [
+                                {
+                                    "required": ["duration"]
+                                }
+                            ]
+                        }
+                    ],
                     "items": {
                         "type": "object",
                         "properties": {
@@ -555,8 +604,17 @@
                                 "maximum": 4294967295
                             }
                         },
-                        "required": [
-                            "pMax"
+                        "anyOf": [
+                            {
+                                "required": [
+                                    "pMax"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "duration"
+                                ]
+                            }
                         ]
                     }
                 }
@@ -570,11 +628,13 @@
             "properties": {
                 "minSlots": {
                     "description": "Minimal required slots",
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "maxSlots": {
                     "description": "Maximal allowed slots",
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1
                 },
                 "pValueMin": {
                     "description": "Minimum allowed power value",
@@ -633,6 +693,127 @@
                 "value",
                 "time",
                 "duration"
+            ]
+        },
+        "schedule": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "object",
+                    "properties": {
+                        "power": {
+                            "type": "object",
+                            "properties": {
+                                "active": {
+                                    "type": "object",
+                                    "properties": {
+                                        "consumption": {
+                                            "$ref": "file:definitions.schema.json#/definitions/schedulesLimitPowerActive"
+                                        },
+                                        "production": {
+                                            "$ref": "file:definitions.schema.json#/definitions/schedulesLimitPowerActive"
+                                        }
+                                    },
+                                    "anyOf": [
+                                        {
+                                            "required": ["consumption"]
+                                        },
+                                        {
+                                            "required": ["production"]
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": ["active"]
+                        }
+                    },
+                    "required": ["power"]
+                }
+            },
+            "required": ["limit"]
+        },
+        "softstartLimitPowerActive": {
+            "type": "object",
+            "properties": {
+                "slots": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "value": {
+                                "type": "integer",
+                                "description": "Limit value [W] (int64)",
+                                "minimum": 0,
+                                "maximum": 9223372036854775807
+                            },
+                            "duration": {
+                                "description": "Duration for which the limit is valid [s] (uint32)",
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4294967295
+                            }
+                        },
+                        "required": [
+                            "value",
+                            "duration"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "slots"
+            ]
+        },
+        "arraysLimitPowerActive": {
+            "type": "object",
+            "properties": {
+                "slots": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "startTime": {
+                                "$ref": "file:definitions.schema.json#/definitions/timestamp",
+                                "description": "Start time of the slot: Time since the UNIX epoch (01-01-1970) in seconds (int64)"
+                            },
+                            "endTime": {
+                                "$ref": "file:definitions.schema.json#/definitions/timestamp",
+                                "description": "End time of the slot: Time since the UNIX epoch (01-01-1970) in seconds (int64)"
+                            },
+                            "duration": {
+                                "description": "Duration for which the limit is valid [s] (uint32)",
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4294967295
+                            },
+                            "value": {
+                                "type": "integer",
+                                "description": "Limit value [W] (int64)",
+                                "minimum": 0,
+                                "maximum": 9223372036854775807
+                            },
+                            "active": {
+                                "description": "Flag indicating whether the limit is active or not",
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "startTime",  
+                            "value"
+                        ],
+                        "oneOf": [
+                            {
+                                "required": ["endTime"]
+                            },
+                            {
+                                "required": ["duration"]
+                            }
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "slots"
             ]
         }
     }

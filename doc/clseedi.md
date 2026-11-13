@@ -65,14 +65,14 @@ The following rules SHALL be applied when receiving CLS.EEDI messages.
 - Messages from devices implementing a different major version of CLS.EEDI SHALL be replied to with a negative
   acknowledgement message (`de.keo-connectivity.clseedi.ack`)
   <span id="REQ-3"><a href="#REQ-3">[REQ-3]</a></span>.
-  To avoid an endless back and forth of acknowledgement messages, acknowledgement messages SHALL not be replied to with
+  To avoid an endless back and forth of acknowledgement messages, acknowledgement messages SHALL NOT be replied to with
   an acknowledgement message
   <span id="REQ-4"><a href="#REQ-4">[REQ-4]</a></span>.
 - Key/value pairs in JSON objects, the name of which are unknown according to the CLS.EEDI specification implemented by
   the receiving device, SHALL be ignored
   <span id="REQ-5"><a href="#REQ-5">[REQ-5]</a></span>.
 - Some strings with defined value sets are not modelled as `enum` in the JSON schema. When encountering an unknown value
-  in such a string, the value SHALL be ignored.
+  in such a string, the value SHALL be ignored
   <span id="REQ-6"><a href="#REQ-6">[REQ-6]</a></span>.
   The following sections may define additional steps for specific strings.
 
@@ -144,7 +144,7 @@ Backend --d-> Broker : clseedi/to-localdevice/A \n clseedi/to-localdevice/A/ship
 Some characters have a special meaning in an MQTT topic or may generally be problematic for data processing or visualization. Such characters
 must be substituted with their HEX representation in capital letters prefixed by the '\%' sign (similar to URL encoding) before publishing to a topic.
 All unprintable characters (with HEX value less than 0x20 or with the value 0x7F), as well as '#', '$', '+', '/', ' ' and '\%' SHALL be substituted.
-For a subsequent device with a SHIP ID "12345%6#7/" the message SHALL be published to the topic `clseedi/from-localdevice/ship/12345%256%237%2F`
+For a subsequent device with a SHIP ID "12345%6#7/" the message SHALL be published to the topic `clseedi/from-localdevice/A/ship/12345%256%237%2F`.
 The receiving side SHALL look for the `%` character in the last topic level and decode if necessary to obtain the original ID of the subsequent device
 <span id="REQ-52"><a href="#REQ-52">[REQ-52]</a></span>.
 
@@ -164,12 +164,12 @@ determine the current connection status of the local device <span id="REQ-53"><a
 * [de.keo-connectivity.clseedi.localDeviceStatus.json](de.keo-connectivity.clseedi.localDeviceStatus.json) an example showing the device not connected, without timestamp.
 * [de.keo-connectivity.clseedi.localDeviceStatus_connected.json](de.keo-connectivity.clseedi.localDeviceStatus_connected.json) an example showing the device connected, with timestamp.
 
-The timestamp is defined optional in the schema; however, it SHALL be set when the connection status is true and SHALL not be set for the LWT, as the disconnection time is unknown
+The timestamp is defined optional in the schema; however, it SHALL be set when the connection status is true and SHALL NOT be set for the LWT, as the disconnection time is unknown
 <span id="REQ-54"><a href="#REQ-54">[REQ-54]</a></span>.
 
 # Data Model
 
-The data model is defined in the form of JSON schemas. Each type (`control`, `state`, `read`, `ack`) is defined in a
+The data model is defined in the form of JSON schemas. Each type (`control`, `state`, `read`, `ack`, `localDeviceStatus`) is defined in a
 distinct file. Two additional files hold everything together:
 
 * [message.schema.json](message.schema.json) defines the general structure of a CLS.EEDI message. It refers to the
@@ -202,6 +202,8 @@ Take a look at the schema and some examples to get started:
   * [Trusting based on SHIP pairing service](clseedi/examples/de.keo-connectivity.clseedi.control.shipPairingService.json)
   * [Configure notifications](clseedi/examples/de.keo-connectivity.clseedi.control.notify.json)
   * [Configure schedules](clseedi/examples/de.keo-connectivity.clseedi.control.schedules.json)
+  * [Configure softstart](clseedi/examples/de.keo-connectivity.clseedi.control.softstart_consumption.json)
+  * [Configure arrays](clseedi/examples/de.keo-connectivity.clseedi.control.arrays.json)
 
 The control payload can consist of the following top-level properties:
 
@@ -211,7 +213,9 @@ The control payload can consist of the following top-level properties:
 * `tariffs` - time of use tariff information (TOUT)
 * `trust` - certificates and/or SKIs to be trusted for the SHIP connections the local device maintains
 * `notify` - configure notifications for sending measurement data
-* `schedules` - configure control commands to be executed by the local device according to a schedule
+* `schedules` - configure limits to be executed by the local device daily at the same time
+* `softstart` - configure limits to be executed by the local device after powerup
+* `arrays` - configure sequence of limits to be executed at given timepoints
 
 In case that the control message is a reply to a `read` message (i.e. has a `relation`), all top-level properties can be
 set, otherwise only a single top-level element is allowed
@@ -230,7 +234,7 @@ When receiving a `control` message, that is not a reply to a `read`, the local d
 A positive acknowledgement message means that the element contained in the message was valid and has been processed.
 
 If an acknowledgment message for a `control` message is still pending and the next `control` message for the same device and the same
-top-level property is received, the backend SHALL reply with a negative acknowledgement set to `"errorNumber": 3`
+top-level property is received, the local device SHALL reply with a negative acknowledgement set to `"errorNumber": 3`
 (command execution error) <span id="REQ-73"><a href="#REQ-73">[REQ-73]</a></span>.
 
 The different top-level properties are explained in more detail in the following sections.
@@ -261,10 +265,10 @@ For example, a consumption limit of 5000 W that SHALL be applied for 3600 second
                     "value": 5000,
                     "active": true,
                     "duration": 3600
-                },
-            },
-        },
-    },
+                }
+            }
+        }
+    }
 }
 ```
 
@@ -289,21 +293,47 @@ or allows higher consumption or production than the currently active scheduled l
 
 #### Limit curves (POEN) {#LimitCurves}
 
-The POEN use cases defines two types of curves. One is the limit curve (described here) and the other is the [fallback curve](@ref ControlFallbacks).
+The POEN use case defines two types of curves. One is the limit curve (described here) and the other is the [fallback curve](@ref ControlFallbacks).
 Both curves exist for both directions (production and consumption).
-In contrast to the ad-hoc limits, the curves specify a time windows between which power consumption and production (grid feed-in) should move.
+In contrast to the ad-hoc limits, the curves specify a time window between which power consumption and production (grid feed-in) should move.
 Please note that the [constraints](@ref StateEnvelopeConstraints) for both can also be different.
 
 A power limit curve consists of these properties:
-* `startTime` - the start time (in seconds since epoch) for the first slot
+* `startTime` - the start time (in seconds since epoch) for the first slot (optional; up to 48h in the future is allowed; if omitted, the curve starts now)
 * `slots` - the slots of the curve
 
 The `slots` consists of these properties:
-* `pMin` - the minimal required power consumption/production (optional, if omitted, it is zero)
-* `pMax` - the maximal allowed power consumption/production
+* `pMin` - the minimal required power consumption/production (optional, if omitted, the minimum constraint is used)
+* `pMax` - the maximal allowed power consumption/production (optional, if omitted, the maximum constraint is used)
 * `duration` - the duration of the slot in seconds (mandatory for the very first slot, if omitted, the last set duration will be used for the slot)
 
+Note: At least one of the optional items has to be set. The maximal duration SHALL NOT be longer than 48h.
+
 All limit curves must satisfy the corresponding constraints (see section [constraints](@ref StateEnvelopeConstraints)).
+
+The `startTime` of a limit curve does not have to lie in the present. A curve whose `startTime` conforms to the local communication protocol (e.g. EEBUS) is forwarded to the subsequent device as received, with its original `startTime`. A curve whose `startTime` cannot be forwarded as is but it is at most 48 h in the future SHALL be accepted as well. A curve whose `startTime` is more than 48 h in the future SHALL be rejected with a negative acknowledgement set to `"errorNumber": 2` (protocol error)
+<span id="REQ-89"><a href="#REQ-89">[REQ-89]</a></span>.
+In the latter case the time until the first slot becomes active is bridged towards the controllable system with a single padding slot that starts at the current time, has a `duration` equal to the distance between the current time and the curve's `startTime`, and takes its power bounds from the `pValueMin` and `pValueMax` constraints
+<span id="REQ-90"><a href="#REQ-90">[REQ-90]</a></span>.
+
+The padding slot exists only towards the controllable system. The backend-facing state SHALL echo the original curve with its future `startTime` and its real slots and SHALL NOT contain the padding slot, in particular when the `limits` are retrieved with a `read` message
+<span id="REQ-91"><a href="#REQ-91">[REQ-91]</a></span>.
+Once the padding window has elapsed, the actual first slot - carrying the original `startTime` and the curve's own power values - SHALL be forwarded to the controllable system
+<span id="REQ-92"><a href="#REQ-92">[REQ-92]</a></span>.
+
+A limit curve whose `startTime` lies in the past SHALL be accepted as long as part of the curve is still valid; depending on the communication protocol with the subsequent device, the elapsed slots MAY BE removed and the first remaining slot MAY BE trimmed by advancing the `startTime` to the current time and shortening its `duration` by the same amount, so that the absolute end time of the slot is preserved. A curve that has fully elapsed SHALL be rejected with a negative acknowledgement set to `"errorNumber": 2` (protocol error)
+<span id="REQ-93"><a href="#REQ-93">[REQ-93]</a></span>.
+
+The `startTime` of a limit curve is optional. If it is omitted, the curve SHALL be treated as starting at the current time; the curve is forwarded as received and no padding slot is created
+<span id="REQ-97"><a href="#REQ-97">[REQ-97]</a></span>.
+
+Only one limit curve per direction is active at a time. When a limit curve for a direction is received while a curve for that direction is already configured, the previously configured curve ends when the received curve is accepted, and its slots that have not started yet are discarded. If the `startTime` of the received curve is in the future, the time until it becomes active is bridged only by the padding slot described above, which carries the constraint bounds `pValueMin` and `pValueMax`; the remaining slots of the replaced curve are not continued.
+
+The acceptance of a limit curve does not depend on the presence of a fallback curve - providing a fallback is the responsibility of the EM logic, not a CLS.EEDI precondition. As long as the POEN use case is supported and the curve satisfies its constraints, the limit curve SHALL be accepted regardless of whether a fallback curve has been set
+<span id="REQ-95"><a href="#REQ-95">[REQ-95]</a></span>.
+
+The configured POEN state - limit curves, fallback curves and constraints - SHALL survive a restart of the local device. After a restart the still-valid part of a persisted curve SHALL be re-applied towards the controllable system (computed on the fly from the stored curve, trimming any elapsed part as in REQ-93), and the persisted state SHALL again be retrievable via a `read` message. Re-notifying the state towards the CLS.EEDI backend is best-effort, since the backend connection may not yet be available right after a restart
+<span id="REQ-96"><a href="#REQ-96">[REQ-96]</a></span>.
 
 A power curve is added as envelope to the limits element.
 
@@ -347,7 +377,7 @@ a failsafe value is expressed in W as an integer. It represents active power.
 It is not allowed to send a consumption and a production failsafe in one message
 <span id="REQ-17"><a href="#REQ-17">[REQ-17]</a></span>.
 
-The local device SHALL reply with an positive acknowledgement message when the failsafe can be applied, i.e. the
+The local device SHALL reply with a positive acknowledgement message when the failsafe can be applied, i.e. the
 controllable system has accepted it
 <span id="REQ-18"><a href="#REQ-18">[REQ-18]</a></span>,
 otherwise it SHALL reply with a negative acknowledgement message with `"errorNumber": 3` (command execution error)
@@ -359,10 +389,11 @@ trigger the failsafe state. Because CLS.EEDI is used for wide area communication
 Consequently, the failsafe state is only related to EEBUS communication in the home area network and not related to CLS
 connectivity between the local device and the backend. CLS.EEDI supports setting the failsafe limits only.
 
-### Fallbacks curves (POEN) {#ControlFallbacks}
+### Fallback curves (POEN) {#ControlFallbacks}
 
 Fallback curves are used in the POEN use case. They exist for the maximum consumption and the maximum production values.
-A curve SHALL cover the whole day with the start time defined as 00:00:00Z (i.e. 12AM UTC). Gaps between slots are not allowed
+Sending a fallback curve via CLS.EEDI is optional and is not a prerequisite for using POEN. Providing a safe fallback behaviour is the responsibility of the local device's EM logic, which is expected to always have one (e.g. default values); CLS.EEDI neither requires nor validates its presence. For POEN, CLS.EEDI relies only on the use case being supported (the POEN functionality, reflected in `supportedEebusUseCases`) and on control messages satisfying their constraints. A fallback curve sent via CLS.EEDI merely overrides the EM's own values.
+If a fallback curve is sent, it SHALL cover the whole day with the start time defined as 00:00:00Z (i.e. 12AM UTC). Gaps between slots are not allowed
 <span id="REQ-75"><a href="#REQ-75">[REQ-75]</a></span>.
 
 There are separate curves for consumption and production, which relate to their own [constraints](@ref StateEnvelopeConstraints) that they must fulfil.
@@ -383,7 +414,10 @@ There are separate curves for consumption and production, which relate to their 
                               "pMax": 5000
                           },
                           {
-                              "duration": 7200,
+                              "duration": 1800
+                          },
+                          {
+                              "duration": 5400,
                               "pMax": 8000
                           }
                       ]
@@ -395,10 +429,13 @@ There are separate curves for consumption and production, which relate to their 
 }
 ```
 
-In this example, the consumption curve is defined with three slots:
+In this example, the consumption curve is defined with four slots:
 * start time 00:00:00Z, duration of 39600s (11 hours), so the end time is 10:59:59Z, pMax: 8000W
 * start time 11:00:00Z, duration is not set (therefore previous duration is used), so the end time is 21:59:59Z, pMax: 5000W
-* start time 22:00:00Z, duration of 7200s (2 hours), so the end time is 23:59:59Z, pMax: 8000W
+* start time 22:00:00Z, duration of 1800s (30 minutes), so the end time is 22:29:59Z, pMax from the constraints
+* start time 22:30:00Z, duration of 5400s (90 minutes), so the end time is 23:59:59Z, pMax: 8000W
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control_fallbacks_envelope.json) demonstrating a fallback curve for consumption.
 
 ### Tariffs {#ControlTariffs}
 
@@ -449,7 +486,7 @@ The following table defines what an incentive describes depending on the value o
 --------------------------- | ----------------------------------------------------------
 `absoluteCost`              | this tier's cost in terms of absolute, monetary value
 `renewableEnergyPercentage` | the relative amount of renewable energy used in this tier
-`co2Emission`               | this tiers cost in terms of CO2 emissions
+`co2Emission`               | the tier's cost in terms of CO2 emissions
 
 If other values than the ones defined in this table are encountered, the complete array entry in the `incentives`
 element SHALL be ignored
@@ -501,14 +538,14 @@ existing trust
 Sending trust entries to a subsequent device is not allowed and SHALL be replied with `"errorNumber": 2` (protocol error)
 <span id="REQ-60"><a href="#REQ-60">[REQ-60]</a></span>.
 
-A trust payload is an array. Each array item can have one of two properties:
+A trust payload is an array. Each array item has exactly one of the following properties:
 
 * `certificate` - a full X.509 SHIP certificate in DER format, hex-encoded
 * `ski` - just an SKI
 * `shipPairingService` - a SHIP pairing service object
 
 The `shipPairingService` object implements the `EEBus TR SHIP pairing service proposal`, which allows to establish EEBUS SHIP mutual trust
-without further local interaction. For this a special mDns service must be announced by the local device, which requires
+without further local interaction. For this a special mDNS service must be announced by the local device, which requires
 the backend to send the following data to the local device:
 * `forId` - the SHIP ID of the device, which must be trusted
 * `forPar` - the SHA256 fingerprint of the trusted device's certificate
@@ -519,7 +556,10 @@ Here are three examples:
 
 * [Trusting based on a certificate](clseedi/examples/de.keo-connectivity.clseedi.control.trust_certificate.json)
 * [Trusting based on just an SKI](clseedi/examples/de.keo-connectivity.clseedi.control.trust_ski.json)
-* [Trusting based SHIP pairing service](clseedi/examples/de.keo-connectivity.clseedi.control.shipPairingService.json)
+* [Trusting based on SHIP pairing service](clseedi/examples/de.keo-connectivity.clseedi.control.shipPairingService.json)
+* [Trusting based on a certificate with uppercase hex values](clseedi/examples/de.keo-connectivity.clseedi.control.trust_certificate_UPPERCASE.json)
+* [Trusting based on just an SKI with uppercase hex values](clseedi/examples/de.keo-connectivity.clseedi.control.trust_ski_UPPERCASE.json)
+* [Trusting based on SHIP pairing service with uppercase hex values](clseedi/examples/de.keo-connectivity.clseedi.control.shipPairingService_UPPERCASE.json)
 
 SHIP trust setup usually happens just once, for example during the initial installation of the local devices.
 
@@ -532,7 +572,7 @@ configure these notifications, all following properties SHALL be set:
 * `endTime` - The timestamp indicating the end of the notification period
 * `source` - The source type of measurement data
 
-The following table defines what kind of measurement data the backed wants to be notified about, depending on the value of
+The following table defines what kind of measurement data the backend wants to be notified about, depending on the value of
 `source`.
 
 `source`     | Definition
@@ -560,7 +600,7 @@ The schedule functionality enables the backend to configure limits, which must b
 specified time and for the specified duration. The following fields SHALL be set:
 
 * `value` - The value of the limit in Watts
-* `time` - The time of the day, when the limit must be applied by the local device, specified as a string in the ISO format in UTC
+* `time` - The time of the day, when the limit must be applied by the local device, specified as a string in the ISO format in UTC (hh:mm:ssZ)
 * `duration` - The duration in seconds for which the limit must be applied with a maximum of 24 hours
 
 All schedules must satisfy the corresponding constraints (see section [constraints](@ref StateSchedulesConstraints)).
@@ -587,6 +627,72 @@ Schedules rely on accurate date/clock synchronization.
 Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control.schedules.json) demonstrating how to configure
 schedules.
 
+### Softstart
+
+The softstart functionality enables the backend to configure a sequence of limits, which must be applied by the local device on powerup.
+The backend can only configure the `consumption` and `production` sequences, the activation of the sequences is done locally because it may be required immediately after the start of the local device, while the connection to the backend may take longer times and cannot be guaranteed.
+
+Softstart is a local capability of the business logic gated by its own `softstart` functionality; it is not an EEBUS use case and therefore does not appear in `supportedEebusUseCases`. A softstart `control` message received while the functionality is not supported SHALL be rejected with `"errorNumber": 4` (command not supported)
+<span id="REQ-82"><a href="#REQ-82">[REQ-82]</a></span>.
+
+When configuring the sequences the backend SHALL set the following fields for each time slot:
+
+* `value` - The value of the limit in Watts
+* `duration` - The duration in seconds for which the limit must be applied
+
+Upon receiving a valid softstart configuration the local device SHALL acknowledge it with `"errorNumber": 0` (success) and reflect the configured `consumption` and `production` sequences in its state
+<span id="REQ-77"><a href="#REQ-77">[REQ-77]</a></span>.
+
+The backend may also deactivate the sequences if they are currently running by sending a `control` message with `running` field set to `false`. Setting the `running` field to `true` by the backend is not allowed and SHALL be rejected by the local device with `"errorNumber": 2` (protocol error)
+<span id="REQ-78"><a href="#REQ-78">[REQ-78]</a></span>.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control.softstart_deactivate.json) demonstrating how to deactivate the running softstart sequences.
+
+The local device SHALL set the `running` field to `true` immediately after starting the execution of the configured sequences and set it to `false` immediately after receiving the deactivation from the backend or upon completion
+<span id="REQ-79"><a href="#REQ-79">[REQ-79]</a></span>.
+
+When the softstart is activated, existing ad-hoc limits SHALL be discarded and schedules not executed
+<span id="REQ-80"><a href="#REQ-80">[REQ-80]</a></span>.
+While softstart is running (`running` flag set), ad-hoc limits SHALL be rejected with `"errorNumber": 3` (command execution error). Schedules SHALL be accepted, but not executed while the softstart is active
+<span id="REQ-81"><a href="#REQ-81">[REQ-81]</a></span>.
+
+The sequences for `consumption` and `production` can be configured separately.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control.softstart_consumption.json) demonstrating how to configure the softstart for power consumption.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control.softstart_production.json) demonstrating how to configure the softstart for power production.
+
+### Arrays
+
+The Arrays functionality allows the backend to define a limit curve for both `consumption` and `production`.
+
+Each time slot has an absolute start time. Therefore, gaps between time slots are allowed. Time slots SHALL NOT overlap.
+Overlapping time slots SHALL be rejected with `"errorNumber": 2` (protocol error)
+<span id="REQ-84"><a href="#REQ-84">[REQ-84]</a></span>.
+
+The following fields SHALL be set for each time slot:
+* `startTime` - The absolute start time of the slot (seconds since epoch).
+* `endTime` or `duration`- The absolute end time (seconds since epoch) of the slot or its duration in seconds.
+* `value` - The value of the limit in Watts.
+
+Exactly one of `endTime` or `duration` SHALL be set for each time slot. If both fields or neither of them are provided, the request SHALL be rejected with `"errorNumber": 1` (schema error)
+<span id="REQ-85"><a href="#REQ-85">[REQ-85]</a></span>.
+
+Additionally, `active` MAY be set to either true or false. If `active` is omitted, it SHALL default to true
+<span id="REQ-86"><a href="#REQ-86">[REQ-86]</a></span>.
+
+When responding to a read request, the local device may use any representation independently from the representation used in the control message.
+It is RECOMMENDED to use a consistent representation for all time slots, i.e. to use either `endTime` or `duration` for all slots.
+
+The sequences for `consumption` and `production` can be configured independently.
+
+When an ad-hoc limit is received, it SHALL always take precedence over the corresponding `arrays` sequence.
+The corresponding `arrays` sequence SHALL therefore be deleted
+<span id="REQ-87"><a href="#REQ-87">[REQ-87]</a></span>.
+A configured sequence can also be removed by the backend by sending `{"slots": []}` for the respective direction; afterwards the `arrays` property for that direction SHALL no longer be present in the state
+<span id="REQ-88"><a href="#REQ-88">[REQ-88]</a></span>.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.control.arrays.json) demonstrating how to configure the arrays.
 
 ## Acknowledgement {#ack}
 
@@ -599,7 +705,7 @@ The following message types can cause an acknowledgement message:
 - `de.keo-connectivity.clseedi.read`
 - `de.keo-connectivity.clseedi.control`
 
-If the `control` message is a reply to a `read` (i.e. has a `relation` filed) it SHALL NOT be acknowledged
+If the `control` message is a reply to a `read` (i.e. has a `relation` field) it SHALL NOT be acknowledged
 <span id="REQ-27"><a href="#REQ-27">[REQ-27]</a></span>.
 
 Other message types SHALL NOT cause acknowledgement messages
@@ -609,14 +715,13 @@ The acknowledgement is represented by the `errorNumber` element in the acknowled
 
 The following error numbers are defined:
 
-`errorNumber` | Error type                    | Description/Reason
+errorNumber   | Error type                    | Description/Reason
 ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------
 0             | Success                       | Success
 1             | Schema error                  | Invalid message, unable to parse, missing mandatory element
 2             | Protocol error                | Unexpected message, e.g. state message with an unknown relation, version mismatch or empty control message
 3             | Command execution error       | The command could not be executed. There can be many reasons for that error, e.g. limit is rejected by the local device, certificate in trust is invalid or cannot be written, ...
 4             | Command not supported         | The command is not supported, e.g. there is no controllable system which supports limitation or that understands tariffs (see also [supportedUseCases](@ref supportedUseCases))
-5             | Subsequent device unavailable | The subsequent device is unavailable or unknown
 
 Take a look at the schema and an example:
 
@@ -639,6 +744,8 @@ The data model for `state` messages consists of the following top-level properti
 * `timestamp` - the timestamp indicating the moment when the message was created
 * `notify` - the current configuration of the notifications
 * `schedules` - configured schedules
+* `softstart` - configured softstart sequences
+* `arrays` - configured array sequences
 
 The backend can read the current state of the local device by sending a `read` message (refer to the [Read](@ref Read)
 section for details). In the case of a `read` message with empty `parameters`, all properties that are not present in
@@ -658,14 +765,14 @@ present in the `state` message
 All top-level properties that are listed in `parameters` for which the local device does have data, SHALL be present in
 the `state` message
 <span id="REQ-32"><a href="#REQ-32">[REQ-32]</a></span>.
-All top-level properties that are not listed in the `parameters` SHALL NOT be present in the `state` message.
+All top-level properties that are not listed in the `parameters` SHALL NOT be present in the `state` message
 <span id="REQ-33"><a href="#REQ-33">[REQ-33]</a></span>.
 
 When receiving a `state` message that was caused by a `read` message with non-empty `parameters`,  all top-level
 properties that are present in the `state` message overwrite all previous state of that top-level property
 <span id="REQ-34"><a href="#REQ-34">[REQ-34]</a></span>.
 All top-level properties that were listed in `parameters` that are not present in the `state` message are expected to
-not be available anymore at the local device.
+not be available anymore at the local device
 <span id="REQ-35"><a href="#REQ-35">[REQ-35]</a></span>.
 
 Additionally, a local device can send unsolicited updates of its state. When notifying the state, not all top-level
@@ -674,7 +781,7 @@ properties have to be set. This allows the local device to notify only the prope
 `schedules` top-level property are set, they SHALL reflect the complete current state of those top-level properties
 <span id="REQ-36"><a href="#REQ-36">[REQ-36]</a></span>.
 When the `measurements` top-level property is set, every array element SHALL reflect the complete current state of the
-measurement source represented by that `id`.
+measurement source represented by that `id`
 <span id="REQ-37"><a href="#REQ-37">[REQ-37]</a></span>.
 
 Take a look at the schema and an example:
@@ -688,7 +795,7 @@ Take a look at the schema and an example:
 The `trust` property in the `state` contains an array of the currently trusted SHIP devices.
 An array entry with `ski` value reflects either an SKI, received from the backend or an SKI, extracted from
 the certificate, which was received from the backend (the certificate itself is never returned), or an SKI of the peer,
-which was trusted using the SHIP pairing service and the connection to which was already succesfully established.
+which was trusted using the SHIP pairing service and the connection to which was already successfully established.
 If the backend establishes trust based on certificates, it must be able to read/calculate
 the SKI in order to perform a comparison with the stored trust data.
 
@@ -737,6 +844,8 @@ Example of trust established
         }
     ]
 ```
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.state.trustShipPairingServiceDone.json) of a state message with an established SHIP pairing service trust.
 
 
 ### Limits {#StateLimits}
@@ -863,13 +972,107 @@ communicates the tariff it has received before.
 Please note that the data model for tariff information is under active development. Consider it to be highly
 preliminary.
 
+
+### Softstart {#StateSoftstart}
+
+The `softstart` property in the `state` reflects the current values of the softstart sequence and whether it is running or not.
+
+When the sequence has been started, the local device SHALL report `lastStartTime` in the state: the time (seconds since epoch) at which it last started executing the sequence
+<span id="REQ-83"><a href="#REQ-83">[REQ-83]</a></span>.
+
+```
+"softstart": {
+    "limit": {
+        "power": {
+            "active": {
+                "running": true,
+                "lastStartTime": 1785759000,
+                "consumption": {
+                    "slots": [
+                        {
+                            "value": 2000,
+                            "duration": 600
+                        },
+                        {
+                            "value": 3000,
+                            "duration": 600
+                        },
+                        {
+                            "value": 4000,
+                            "duration": 600
+                        }
+                    ]
+                },
+                "production": {
+                    "slots": [
+                        {
+                            "value": 2000,
+                            "duration": 600
+                        },
+                        {
+                            "value": 3000,
+                            "duration": 600
+                        },
+                        {
+                            "value": 4000,
+                            "duration": 600
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
+```
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.state_softstart_configured.json) of the state with a configured softstart that is not running.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.state_softstart_running.json) of the state while the softstart sequences are running.
+
+### Arrays {#StateArrays}
+
+The `arrays` property in the `state` reflects the current values of the configured array sequences.
+
+```
+"arrays": {
+    "limit": {
+        "power": {
+            "active": {
+                "consumption": {
+                    "slots": [
+                        {
+                            "startTime": 1785759000,
+                            "duration": 3600,
+                            "value": 8000
+                        },
+                        {
+                            "startTime": 1785762600,
+                            "duration": 3000,
+                            "value": 8000,
+                            "active": false
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
+```
+
+The curve for production follows the same rules.
+Outdated slots may be discarded.
+
+Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.state.arrays.json) demonstrating the observed state of the arrays.
+
 ### Constraints {#StateConstraints}
 
 The local device may define constraints, which must be considered in the control messages, sent by the backend.
-Constraints may not be changed by the backend. The local device SHALL NOT set constraints if relevant control is not supported and SHALL NOT support an use case when mandatory constraints are missing.
+Constraints are read-only from the backend's perspective: they are provided by the local device and cannot be set or changed by the backend. The local device SHALL NOT set constraints if relevant control is not supported and SHALL NOT support a use case when mandatory constraints are missing.
 For example if tariffs are not supported by the local device, the local device SHALL NOT set tariff constraints in the state message <span id="REQ-39"><a href="#REQ-39">[REQ-39]</a></span>.
 When a control message violates a constraint, the message SHALL be rejected with a negative acknowledgement set to `"errorNumber": 2` (protocol error)
 <span id="REQ-76"><a href="#REQ-76">[REQ-76]</a></span>.
+Likewise, if the mandatory envelope constraints for the targeted direction and curve type are not yet known to the local device, a POEN control message SHALL be rejected with a negative acknowledgement set to `"errorNumber": 2` (protocol error)
+<span id="REQ-94"><a href="#REQ-94">[REQ-94]</a></span>.
 
 #### Tariffs {#StateTariffsConstraints}
 
@@ -914,7 +1117,6 @@ schedule with `"errorNumber": 2` (protocol error) if the duration is shorter tha
 <span id="REQ-65"><a href="#REQ-65">[REQ-65]</a></span>.
 
 Here is an [example](clseedi/examples/de.keo-connectivity.clseedi.state.schedulesConstraints.json) showing constraints for schedules.
-
 
 ### Measurements {#StateMeasurements}
 
@@ -1093,6 +1295,8 @@ The following list shows the top-level properties from which to retrieve informa
 * `demands`
 * `notify`
 * `schedules`
+* `softstart`
+* `arrays`
 
 The local device cannot configure the information it wants to receive. Instead, upon sending a `read` message, the
 backend SHALL send all the information accumulated up to that moment in a `control` message

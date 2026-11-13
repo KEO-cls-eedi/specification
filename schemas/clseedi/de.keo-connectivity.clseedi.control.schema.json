@@ -1,5 +1,5 @@
 {
-    "$schema": "https://json-schema.org/draft-07/schema#",
+    "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://keo-connectivity.de/clseedi/de.keo-connectivity.clseedi.control.schema.json",
     "title": "Control Message",
     "description": "The backend sends the desired state to the local device",
@@ -107,7 +107,7 @@
                         "$ref": "file:definitions.schema.json#/definitions/certificate"
                     },
                     "shipPairingService": {
-                        "description": "Representation of the SHIP pairing serivce",
+                        "description": "Representation of the SHIP pairing service",
                         "type": "object",
                         "properties": {
                             "forId": {
@@ -126,28 +126,73 @@
                             "secret"
                         ]
                     }
-                }
+                },
+                "oneOf": [
+                    {
+                        "required": ["ski"]
+                    },
+                    {
+                        "required": ["certificate"]
+                    },
+                    {
+                        "required": ["shipPairingService"]
+                    }
+                ]
             }
         },
         "schedules": {
             "type": "array",
             "items": {
-                "properties": {
-                    "limit": {
-                        "type": "object",
-                        "properties": {
-                            "power": {
-                                "type": "object",
-                                "properties": {
-                                    "active": {
-                                        "type": "object",
-                                        "properties": {
-                                            "consumption": {
-                                                "$ref": "file:definitions.schema.json#/definitions/schedulesLimitPowerActive"
-                                            },
-                                            "production": {
-                                                "$ref": "file:definitions.schema.json#/definitions/schedulesLimitPowerActive"
-                                            }
+                "$ref": "file:definitions.schema.json#/definitions/schedule"
+            }
+        },
+        "softstart": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "object",
+                    "properties": {
+                        "power": {
+                            "type": "object",
+                            "properties": {
+                                "active": {
+                                    "type": "object",
+                                    "properties": {
+                                        "running": {
+                                            "description": "Only false is allowed: stops the running softstart sequences",
+                                            "type": "boolean"
+                                        },
+                                        "consumption": {
+                                            "$ref": "file:definitions.schema.json#/definitions/softstartLimitPowerActive"
+                                        },
+                                        "production": {
+                                            "$ref": "file:definitions.schema.json#/definitions/softstartLimitPowerActive"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "arrays": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "object",
+                    "properties": {
+                        "power": {
+                            "type": "object",
+                            "properties": {
+                                "active": {
+                                    "type": "object",
+                                    "properties": {
+                                        "consumption": {
+                                            "$ref": "file:definitions.schema.json#/definitions/arraysLimitPowerActive"
+                                        },
+                                        "production": {
+                                            "$ref": "file:definitions.schema.json#/definitions/arraysLimitPowerActive"
                                         }
                                     }
                                 }
@@ -158,7 +203,15 @@
             }
         },
         "notify": {
-            "$ref": "file:definitions.schema.json#/definitions/notify"
+            "anyOf": [
+                {
+                    "type": "object",
+                    "maxProperties": 0
+                },
+                {
+                    "$ref": "file:definitions.schema.json#/definitions/notify"
+                }
+            ]
         }
     },
     "required": [
